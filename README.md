@@ -379,8 +379,16 @@ users ||--o{ sessions
 ### バックエンド
 - java 21.0.9
 - Kotlin
-- Gradle
-- Spring Boot
+- Spring Boot(Gradle)
+- ライブラリ
+  - Spring Web
+  - Validation
+  - Spring Data JPA
+  - PostgreSQL Driver
+  - Spring Security
+  - Spring Boot DevTools
+  - Testcontainers
+  - Flyway Migration
 
 
 ## 環境変数
