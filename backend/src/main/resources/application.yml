@@ -29,8 +29,15 @@ aws:
     region: ${AWS_S3_REGION:ap-northeast-1}
     access-key: ${AWS_S3_ACCESS_KEY:dummy}
     secret-key: ${AWS_S3_SECRET_KEY:dummy}
+  ses:
+    endpoint: ${AWS_SES_ENDPOINT:http://localhost:4566}
+    region: ${AWS_SES_REGION:ap-northeast-1}
+    access-key: ${AWS_SES_ACCESS_KEY:dummy}
+    secret-key: ${AWS_SES_SECRET_KEY:dummy}
+    from-email: ${AWS_SES_FROM_EMAIL:noreply@example.com}
 
 app:
   jwt:
     secret: ${JWT_SECRET:dGhpcy1pcy1hLXNlY3JldC1rZXktZm9yLWp3dC1zaWduaW5nLXBsZWFzZS1jaGFuZ2UtaXQtaW4tcHJvZHVjdGlvbg==} # Base64 encoded string (at least 256 bits)
     expiration-ms: 86400000 # 24 hours
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}

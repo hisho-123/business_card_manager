@@ -1,14 +1,19 @@
 package com.business_card_manager.backend.usecase.impl
 
 import com.business_card_manager.backend.domain.exception.AlreadyExistsException
+import com.business_card_manager.backend.domain.exception.InvalidInputException
 import com.business_card_manager.backend.domain.exception.UnauthorizedException
+import com.business_card_manager.backend.domain.model.EmailVerificationToken
 import com.business_card_manager.backend.domain.model.Session
 import com.business_card_manager.backend.domain.model.User
+import com.business_card_manager.backend.domain.repository.EmailVerificationTokenRepository
 import com.business_card_manager.backend.domain.repository.SessionRepository
 import com.business_card_manager.backend.domain.repository.UserRepository
+import com.business_card_manager.backend.domain.service.EmailService
 import com.business_card_manager.backend.domain.service.PasswordHasher
 import com.business_card_manager.backend.domain.service.TokenService
 import com.business_card_manager.backend.usecase.AuthUsecase
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -18,21 +23,68 @@ import java.util.UUID
 class AuthUsecaseImpl(
     private val userRepository: UserRepository,
     private val sessionRepository: SessionRepository,
+    private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
     private val passwordHasher: PasswordHasher,
-    private val tokenService: TokenService
+    private val tokenService: TokenService,
+    private val emailService: EmailService,
+    @Value("\${app.frontend-url}") private val frontendUrl: String
 ) : AuthUsecase {
 
     @Transactional
-    override fun register(email: String, password: String): User {
+    override fun sendRegistrationEmail(email: String) {
+        // メールアドレス重複チェック
         if (userRepository.findByEmail(email) != null) {
             throw AlreadyExistsException("Email is already registered.")
         }
+
+        // 同一メールの既存トークンを削除（再送信対応）
+        emailVerificationTokenRepository.deleteByEmail(email)
+
+        // トークン生成・保存
+        val token = UUID.randomUUID().toString()
+        val expiredAt = LocalDateTime.now().plusHours(24)
+        emailVerificationTokenRepository.save(
+            EmailVerificationToken(
+                token = token,
+                email = email,
+                expiredAt = expiredAt
+            )
+        )
+
+        // 認証リンク生成・メール送信
+        val verificationLink = "$frontendUrl/register/password?token=$token"
+        emailService.sendRegistrationEmail(email, verificationLink)
+    }
+
+    @Transactional
+    override fun completeRegistration(token: String, password: String): User {
+        // トークン取得
+        val verificationToken = emailVerificationTokenRepository.findByToken(token)
+            ?: throw InvalidInputException("Invalid or expired registration token.")
+
+        // 有効期限チェック
+        if (verificationToken.isExpired) {
+            emailVerificationTokenRepository.deleteByEmail(verificationToken.email)
+            throw InvalidInputException("Registration token has expired.")
+        }
+
+        // メールアドレスの最終重複チェック
+        if (userRepository.findByEmail(verificationToken.email) != null) {
+            throw AlreadyExistsException("Email is already registered.")
+        }
+
+        // ユーザー作成
         val hashedPassword = passwordHasher.hash(password)
         val user = User(
-            email = email,
+            email = verificationToken.email,
             passwordHash = hashedPassword
         )
-        return userRepository.save(user)
+        val savedUser = userRepository.save(user)
+
+        // 使用済みトークン削除
+        emailVerificationTokenRepository.deleteByEmail(verificationToken.email)
+
+        return savedUser
     }
 
     @Transactional
